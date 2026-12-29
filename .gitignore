@@ -1,5 +1,6 @@
 build/
 *.ipa
+dist/
 DerivedData/
 .DS_Store
 *.xcuserstate
