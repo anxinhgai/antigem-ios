@@ -1,0 +1,102 @@
+name: build-ipa
+
+# Builds an unsigned iOS 15 IPA on a macOS runner and publishes it as an
+# artifact. No secrets needed: the repo's own GITHUB_TOKEN is enough for the
+# artifact upload, and no signing identity is involved anywhere.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "scripts/**"
+      - ".github/workflows/build-ipa.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "scripts/**"
+  workflow_dispatch:
+    inputs:
+      deployment_target:
+        description: "iOS deployment target"
+        default: "15.0"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-14
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          # 15.4 still ships the iOS 15 SDK-era behaviour and is the safest
+          # toolchain for a deployment target of 15.0.
+          sudo xcode-select -s /Applications/Xcode_15.4.app || \
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Install XcodeGen and ldid
+        run: |
+          brew install xcodegen ldid
+          xcodegen --version
+          ldid -v || true
+
+      - name: Validate plists
+        run: |
+          plutil -lint ios/AntiGem/Resources/Info.plist
+          plutil -lint ios/AntiGem/Resources/AntiGem.entitlements
+          plutil -lint scripts/trollstore-entitlements.plist
+
+      - name: Build unsigned IPA
+        env:
+          DEPLOYMENT_TARGET: ${{ github.event.inputs.deployment_target || '15.0' }}
+        run: |
+          chmod +x scripts/make-ipa.sh
+          IPHONEOS_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET" ./scripts/make-ipa.sh
+
+      - name: Verify IPA contents
+        run: |
+          set -euo pipefail
+          test -f build/AntiGem.ipa
+          unzip -l build/AntiGem.ipa | grep -q 'Payload/AntiGem.app/AntiGem'
+          unzip -l build/AntiGem.ipa | grep -q 'Payload/AntiGem.app/Info.plist'
+          # Entitlements must survive packaging or TrollStore installs a
+          # sandboxed app and every filesystem probe in Setup fails.
+          unzip -p build/AntiGem.ipa 'Payload/AntiGem.app/AntiGem' > /tmp/agit \
+            && ldid -e /tmp/agit | grep -q 'run-unsigned-code'
+          du -h build/AntiGem.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AntiGem-ipa-${{ github.sha }}
+          path: build/AntiGem.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+  # Fails the build if any source uses an API newer than iOS 15. Cheap guard:
+  # an @available(iOS 16+) symbol in the tree means the tab crashes on an
+  # iPhone 7 running 15.8, which is exactly the device this port targets.
+  ios15-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Grep for iOS 16+ only APIs
+        run: |
+          set -euo pipefail
+          # Strip line comments first: the sources explain *why* they avoid
+          # these APIs, and those explanations must not trip the audit.
+          offenders=$(grep -rnE \
+            'NavigationStack|NavigationSplitView|^[^/]*\bGrid\b *\{|Chart\(|ShareLink|scrollContentBackground|presentationDetents|scrollIndicators\(|TextField\([^)]*axis:|ContentUnavailableView|\.toolbarBackground' \
+            ios/AntiGem --include='*.swift' \
+            | grep -vE ':[0-9]+: *//' || true)
+          if [ -n "$offenders" ]; then
+            echo "iOS 16+ only API found in an iOS 15 target:"
+            echo "$offenders"
+            exit 1
+          fi
+          echo "clean: no iOS 16+ APIs in the tree"

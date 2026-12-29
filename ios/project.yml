@@ -1,0 +1,65 @@
+# AntiGem iOS — XcodeGen spec
+# Target: iOS 15.0+ (TrollStore-installable, unsigned IPA)
+# CI never needs a checked-in .xcodeproj: `xcodegen generate` builds it.
+name: AntiGem
+options:
+  bundleIdPrefix: ai.antigem
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  xcodeVersion: "1540"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    ENABLE_BITCODE: NO
+    CLANG_ENABLE_MODULES: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    # TrollStore apps ship unsigned; Xcode must not try to produce a real signature.
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    ONLY_ACTIVE_ARCH: NO
+    ARCHS: arm64
+    VALIDATE_WORKSPACE: NO
+
+targets:
+  AntiGem:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    # One source root. Assets.xcassets under it is picked up as a resource
+    # automatically; listing it again duplicates the asset catalog and fails.
+    sources:
+      - path: AntiGem
+        excludes:
+          - "**/*.entitlements"
+          - "**/Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.antigem.ios
+        PRODUCT_NAME: AntiGem
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: AntiGem/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: AntiGem/Resources/AntiGem.entitlements
+        # Unsigned build for TrollStore: no provisioning profile, no team.
+        DEVELOPMENT_TEAM: ""
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+
+schemes:
+  AntiGem:
+    build:
+      targets:
+        AntiGem: all
+    run:
+      config: Debug
+    archive:
+      config: Release
