@@ -20,15 +20,19 @@ on:
         description: "iOS deployment target"
         default: "15.0"
         required: false
+      runner:
+        description: "macOS runner label (macos-14/15 are retired and get cancelled on schedule)"
+        default: "macos-26"
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   ipa:
-    # macos-14 is cancelled the instant it is scheduled on this account (the
-    # image is retired for new runs); macos-15 is the live label.
-    runs-on: macos-15
+    # macos-14 cancels instantly and macos-15 queues then cancels: both images
+    # are retired. macos-26 is the live label on this account.
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 40
 
     steps:
