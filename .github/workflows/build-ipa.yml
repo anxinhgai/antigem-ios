@@ -26,7 +26,9 @@ permissions:
 
 jobs:
   ipa:
-    runs-on: macos-14
+    # macos-14 is cancelled the instant it is scheduled on this account (the
+    # image is retired for new runs); macos-15 is the live label.
+    runs-on: macos-15
     timeout-minutes: 40
 
     steps:
@@ -34,10 +36,16 @@ jobs:
 
       - name: Select Xcode
         run: |
-          # 15.4 still ships the iOS 15 SDK-era behaviour and is the safest
-          # toolchain for a deployment target of 15.0.
-          sudo xcode-select -s /Applications/Xcode_15.4.app || \
-          sudo xcode-select -s /Applications/Xcode.app
+          # Prefer 15.4 (still ships iOS 15-era behaviour); on macos-15 that
+          # image may not exist, so fall through to whatever Xcode the image
+          # ships. A newer Xcode still builds a 15.0 deployment target.
+          for candidate in Xcode_15.4 Xcode_16.4 Xcode_16.3 Xcode_16.2 Xcode_16.1 Xcode_16.0 Xcode; do
+            if [ -d "/Applications/${candidate}.app" ]; then
+              sudo xcode-select -s "/Applications/${candidate}.app"
+              echo "using ${candidate}"
+              break
+            fi
+          done
           xcodebuild -version
 
       - name: Install XcodeGen and ldid
