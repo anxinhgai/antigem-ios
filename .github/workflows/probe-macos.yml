@@ -1,0 +1,11 @@
+name: probe-macos
+on: workflow_dispatch
+jobs:
+  which:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-13, macos-14, macos-15, macos-latest]
+    steps:
+      - run: sw_vers && xcodebuild -version && uname -m
